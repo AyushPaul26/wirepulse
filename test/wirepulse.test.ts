@@ -141,9 +141,11 @@ describe("renderSvg & validateSvg", () => {
     }
   });
 
-  for (const { theme, background, foreground } of [
-    { theme: "catppuccin", background: "#1e1e2e", foreground: "#cdd6f4" },
-    { theme: "nord", background: "#2e3440", foreground: "#eceff4" },
+  for (const { theme, mode, background, foreground } of [
+    { theme: "catppuccin", mode: "dark", background: "#1e1e2e", foreground: "#cdd6f4" },
+    { theme: "nord", mode: "dark", background: "#2e3440", foreground: "#eceff4" },
+    { theme: "gruvbox", mode: "dark", background: "#282828", foreground: "#ebdbb2" },
+    { theme: "solarized", mode: "light", background: "#fdf6e3", foreground: "#073642" },
   ]) {
     it(`compiles a GitHub-CSP-safe diagram with the ${theme} palette`, () => {
       const source = `
@@ -159,7 +161,8 @@ a -> b
       const { svg, validation } = compileDiagram(source);
       assert.ok(svg.includes(`--wp-bg: ${background};`));
       assert.ok(svg.includes(`--wp-text: ${foreground};`));
-      assert.ok(svg.includes("color-scheme: dark;"));
+      assert.ok(svg.includes(`color-scheme: ${mode};`));
+      assert.equal(validation.valid, true);
       assert.equal(validation.githubSafe, true);
     });
   }

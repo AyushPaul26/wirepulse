@@ -51,7 +51,7 @@ web -> api "HTTPS" flow=packet color=cyan speed=fast
 api <-> db "SQL" flow=dash color=emerald
 ```
 
-- **Themes:** `auto`, `midnight`, `linear`, `blueprint`, `terminal`, `paper`, `catppuccin`, `nord`
+- **Themes:** `auto`, `midnight`, `linear`, `blueprint`, `terminal`, `paper`, `catppuccin`, `nord`, `gruvbox`, `solarized`
 - **Flow types:** `packet`, `dash`, `pulse`, `solid`
 - **Embed in `README.md`:**
 ```markdown
