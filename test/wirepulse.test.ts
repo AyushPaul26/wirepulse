@@ -130,7 +130,7 @@ mid -> bot
 });
 
 describe("renderSvg & validateSvg", () => {
-  it("compiles all 6 built-in templates into GitHub-CSP-safe zero-JS animated SVGs", () => {
+  it("compiles all built-in templates into GitHub-CSP-safe zero-JS animated SVGs", () => {
     for (const tpl of TEMPLATES) {
       const { svg, errors, validation } = compileDiagram(tpl.source);
       assert.equal(errors.length, 0, `Template "${tpl.id}" had parse errors`);
@@ -315,6 +315,21 @@ describe("Repo analyzer", () => {
 });
 
 describe("CLI end-to-end", () => {
+  it("initializes a FastAPI stack with its proxy, data stores and worker", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wirepulse-fastapi-"));
+    try {
+      const file = path.join(dir, "fastapi.wp");
+      const cli = path.resolve(process.cwd(), "dist", "cli.js");
+      execFileSync(process.execPath, [cli, "init", file, "--template", "fastapi"]);
+      const source = fs.readFileSync(file, "utf8");
+      for (const label of ["Nginx", "FastAPI", "PostgreSQL", "Redis", "Celery Worker"]) {
+        assert.ok(source.includes(label), `Missing ${label}`);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("runs init, import, build, build --light-dark, and validate successfully", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wirepulse-cli-"));
     const cliPath = path.resolve(process.cwd(), "dist", "cli.js");

@@ -79,7 +79,7 @@ npx wirepulse studio
 
 ![wirepulse Visual Studio](./docs/studio-preview.png)
 
-- **Live Split-Pane Editor** with real-time syntax diagnostics and **6 built-in architecture templates**
+- **Live Split-Pane Editor** with real-time syntax diagnostics and **7 built-in architecture templates**
 - **Drag-and-Drop Node Repositioning** right on the SVG canvas (snaps cleanly to grid and updates your `.wp` code!)
 - **GitHub Light / Dark Mode Live Preview** to inspect `theme: auto` before committing
 - **1-Click Exports:** Pure Animated `.svg`, GitHub `<picture>` Light+Dark Markdown snippet, **2x Retina `.png`**, **Animated `.webm` video** (for X/Twitter, LinkedIn & slides), and **Shareable URLs**
@@ -92,6 +92,7 @@ npx wirepulse studio
 ### 1. Scaffold a Starter Diagram
 ```bash
 npx wirepulse init architecture.wp --template microservices-kafka
+npx wirepulse init backend.wp --template fastapi
 ```
 
 ### 2. Compile to a GitHub-Safe Animated SVG
