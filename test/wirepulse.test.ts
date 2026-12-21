@@ -144,6 +144,8 @@ describe("renderSvg & validateSvg", () => {
   for (const { theme, background, foreground } of [
     { theme: "catppuccin", background: "#1e1e2e", foreground: "#cdd6f4" },
     { theme: "nord", background: "#2e3440", foreground: "#eceff4" },
+    { theme: "dracula", background: "#282a36", foreground: "#f8f8f2" },
+    { theme: "tokyo-night", background: "#1a1b26", foreground: "#c0caf5" },
   ]) {
     it(`compiles a GitHub-CSP-safe diagram with the ${theme} palette`, () => {
       const source = `
