@@ -1124,6 +1124,19 @@
     }
     btnSave.addEventListener('click', saveToDisk);
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        repoModal.classList.remove('open');
+        mermaidModal.classList.remove('open');
+        copyMenuItems.classList.remove('open');
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && document.activeElement === editor) {
+        e.preventDefault();
+        clearTimeout(renderTimer);
+        renderNow();
+        showToast('Rendered');
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (BOOT.canSaveToDisk) saveToDisk();
