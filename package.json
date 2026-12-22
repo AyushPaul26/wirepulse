@@ -40,6 +40,7 @@
     "dist",
     "README.md",
     "LICENSE",
+    "THIRD_PARTY_LICENSES.md",
     "CHANGELOG.md"
   ],
   "engines": {

@@ -19,7 +19,7 @@ inputs:
     required: false
     default: "docs/architecture.svg"
   theme:
-    description: "Optional theme override (auto, midnight, linear, blueprint, terminal, paper, catppuccin, nord)."
+    description: "Optional theme override (auto, midnight, linear, blueprint, terminal, paper, catppuccin, nord, gruvbox, solarized)."
     required: false
     default: ""
   light-dark:
