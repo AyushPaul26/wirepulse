@@ -168,6 +168,33 @@ api -> ledger "commit tx" flow=packet color=emerald
 ledger -> hooks "tx.settled" flow=packet color=amber packets=2
 `,
   },
+  {
+    id: "fastapi",
+    name: "FastAPI + PostgreSQL + Redis",
+    description: "Dockerized FastAPI behind Nginx, with PostgreSQL and Celery jobs over Redis",
+    source: `title: FastAPI Backend in Docker
+subtitle: Nginx proxies requests, PostgreSQL stores data, and Celery runs background jobs
+theme: auto
+direction: LR
+speed: normal
+
+group stack "Docker Compose" color=violet
+
+node client "Web Client" sub="Browser" icon=browser color=cyan
+node proxy "Nginx" sub="Reverse proxy" icon=globe color=blue group=stack
+node app "FastAPI" sub="Python API" icon=server color=violet group=stack
+node pg "PostgreSQL" sub="Application data" icon=database color=emerald group=stack
+node redis "Redis" sub="Cache and Celery broker" icon=bolt color=amber group=stack
+node worker "Celery Worker" sub="Background jobs" icon=cpu color=rose group=stack
+
+client <-> proxy "HTTPS" flow=packet color=cyan
+proxy <-> app "Proxied HTTP" flow=packet color=blue
+app <-> pg "SQL" flow=dash color=emerald
+app <-> redis "Cache and enqueue" flow=packet color=amber
+redis -> worker "Deliver job" flow=pulse color=rose
+worker -> pg "Persist result" flow=dash color=emerald
+`,
+  },
 ];
 
 export function getTemplateById(id: string): DiagramTemplate | undefined {
