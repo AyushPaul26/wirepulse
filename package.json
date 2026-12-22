@@ -1,6 +1,6 @@
 {
   "name": "wirepulse",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Zero-dependency Diagram-as-Code compiler and local Visual Studio for pure zero-JS animated architecture SVGs that work natively in GitHub READMEs.",
   "keywords": [
     "svg",
@@ -52,6 +52,7 @@
     "lint": "tsc --noEmit",
     "test": "npm run build && npm run test:unit",
     "test:unit": "tsc -p tsconfig.test.json && node scripts/run-tests.mjs",
+    "contrib:check": "node scripts/contrib-check.mjs",
     "clean": "node -e \"import('node:fs').then(fs=>{fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('dist-test',{recursive:true,force:true});})\"",
     "prepublishOnly": "npm run clean && npm run build && npm run test:unit"
   },

@@ -6,13 +6,16 @@ import { parseArgs } from "node:util";
 import {
   analyzeGitHubRepo,
   compileDiagram,
+  convertComposeToWirepulse,
   convertMermaidToWirepulse,
   extractSourceFromSvg,
   generateWirepulseFromSnapshot,
+  isDockerComposeSource,
   parseGitHubRepoRef,
   startMcpServer,
   VERSION,
 } from "./index.js";
+import type { RepoPreset } from "./repo-analyzer.js";
 import { startStudioServer } from "./studio.js";
 import { getTemplateById, TEMPLATES } from "./templates.js";
 import { THEME_NAMES } from "./themes.js";
@@ -33,7 +36,7 @@ ${fmt("1", "USAGE")}
 ${fmt("1", "COMMANDS")}
   build <file>      Compile a .wp, .mmd (Mermaid), or .json diagram into an animated .svg
   repo <target>     Auto-generate an animated SVG from a local folder (.) or GitHub repo (owner/repo)
-  import <mmd>      Convert a Mermaid flowchart (.mmd) into an animated .wp diagram
+  import <file>     Convert a Mermaid flowchart (.mmd) or Docker Compose (.yml/.yaml) into .wp
   watch <file>      Watch a diagram file and rebuild automatically on save
   studio            Launch the local interactive Visual Studio in your browser
   extract <svg>     Extract embedded .wp source from a self-contained wirepulse SVG
@@ -52,6 +55,7 @@ ${fmt("1", "OPTIONS")}
   -p, --port <num>        Studio HTTP port (default: 4173)
   -f, --file <path>       Attach a .wp file to Studio for live Ctrl+S saving
       --no-open           Do not auto-open browser when starting Studio
+      --preset <name>     Repo output preset: architecture | stack-card (default: architecture)
       --template <id>     Template id for \`init\` (default: ai-agent-mcp)
   -v, --version           Show version
   -h, --help              Show this help
@@ -184,6 +188,7 @@ async function main(): Promise<void> {
         port: { type: "string", short: "p" },
         file: { type: "string", short: "f" },
         "no-open": { type: "boolean", default: false },
+        preset: { type: "string" },
         template: { type: "string" },
         version: { type: "boolean", short: "v", default: false },
         help: { type: "boolean", short: "h", default: false },
@@ -259,13 +264,19 @@ async function main(): Promise<void> {
 
   if (cmd === "repo") {
     const target = positionals[1] || ".";
+    const rawPreset = (values.preset || "architecture").toLowerCase();
+    if (rawPreset !== "architecture" && rawPreset !== "stack-card") {
+      console.error(`${fmt("31", "Error:")} Unknown preset "${rawPreset}". Use "architecture" or "stack-card".`);
+      process.exit(1);
+    }
+    const preset: RepoPreset = rawPreset;
     let wpSource = "";
     let label = target;
 
     const ghRef = parseGitHubRepoRef(target);
     if (ghRef) {
       console.log(`${fmt("36", "Analyzing GitHub repo")} ${ghRef.owner}/${ghRef.repo}…`);
-      const res = await analyzeGitHubRepo(target);
+      const res = await analyzeGitHubRepo(target, { preset });
       wpSource = res.source;
       label = res.repoFullName;
     } else {
@@ -296,16 +307,19 @@ async function main(): Promise<void> {
       if (pkgRaw) {
         try { packageJson = JSON.parse(pkgRaw); } catch {}
       }
-      wpSource = generateWirepulseFromSnapshot({
-        name: packageJson?.name || path.basename(dirPath),
-        description: packageJson?.description,
-        files,
-        packageJson,
-        requirementsText: readOpt("requirements.txt") || readOpt("pyproject.toml"),
-        goModText: readOpt("go.mod"),
-        cargoTomlText: readOpt("Cargo.toml"),
-        dockerComposeText: readOpt("docker-compose.yml") || readOpt("compose.yml"),
-      });
+      wpSource = generateWirepulseFromSnapshot(
+        {
+          name: packageJson?.name || path.basename(dirPath),
+          description: packageJson?.description,
+          files,
+          packageJson,
+          requirementsText: readOpt("requirements.txt") || readOpt("pyproject.toml"),
+          goModText: readOpt("go.mod"),
+          cargoTomlText: readOpt("Cargo.toml"),
+          dockerComposeText: readOpt("docker-compose.yml") || readOpt("compose.yml") || readOpt("compose.yaml"),
+        },
+        { preset }
+      );
       label = path.basename(dirPath);
     }
 
@@ -334,20 +348,25 @@ async function main(): Promise<void> {
   if (cmd === "import") {
     const input = positionals[1];
     if (!input || !fs.existsSync(input)) {
-      console.error(`${fmt("31", "Error:")} Missing Mermaid input file. Usage: wirepulse import <diagram.mmd> [-o out.wp]`);
+      console.error(`${fmt("31", "Error:")} Missing input file. Usage: wirepulse import <diagram.mmd|compose.yaml> [-o out.wp]`);
       process.exit(2);
     }
     const resolvedInput = path.resolve(input);
     const parsedName = path.parse(resolvedInput);
     const outWp = path.resolve(values.out || path.join(parsedName.dir, `${parsedName.name}.wp`));
-    const mermaidRaw = fs.readFileSync(resolvedInput, "utf8");
-    const wpSource = convertMermaidToWirepulse(mermaidRaw, {
-      title: parsedName.name.replace(/[-_]+/g, " "),
-    });
+    const raw = fs.readFileSync(resolvedInput, "utf8");
+    const isCompose = /\.ya?ml$/i.test(parsedName.ext) || isDockerComposeSource(raw);
+    const wpSource = isCompose
+      ? convertComposeToWirepulse(raw, {
+          title: parsedName.name.replace(/[-_]+/g, " "),
+        })
+      : convertMermaidToWirepulse(raw, {
+          title: parsedName.name.replace(/[-_]+/g, " "),
+        });
     const outDir = path.dirname(outWp);
     if (outDir && !fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
     fs.writeFileSync(outWp, wpSource, "utf8");
-    console.log(`${fmt("32", "✔")} Converted Mermaid → ${fmt("36", outWp)}`);
+    console.log(`${fmt("32", "✔")} Converted ${isCompose ? "Docker Compose" : "Mermaid"} → ${fmt("36", outWp)}`);
     console.log(`  Next: ${fmt("36", `wirepulse build ${path.basename(outWp)}`)} or ${fmt("36", `wirepulse studio --file ${path.basename(outWp)}`)}`);
     return;
   }

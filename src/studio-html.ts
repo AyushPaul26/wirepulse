@@ -1081,14 +1081,29 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       showToast('Downloaded pure zero-JS architecture.svg!');
     };
 
-    const pictureSnippet = [
-      '<picture>',
-      '  <source media="(prefers-color-scheme: dark)" srcset="./docs/architecture-dark.svg" />',
-      '  <source media="(prefers-color-scheme: light)" srcset="./docs/architecture-light.svg" />',
-      '  <img alt="Architecture Diagram" src="./docs/architecture.svg" />',
-      '</picture>',
-    ].join('\\n');
-    const markdownSnippet = '![Architecture](./docs/architecture.svg)';
+    function buildEditUrl() {
+      const encoded = btoa(unescape(encodeURIComponent(editor.value)));
+      return 'https://rynia.github.io/wirepulse/#wp=' + encoded;
+    }
+
+    function getPictureSnippet() {
+      const editUrl = buildEditUrl();
+      return [
+        '<a href="' + editUrl + '">',
+        '  <picture>',
+        '    <source media="(prefers-color-scheme: dark)" srcset="./docs/architecture-dark.svg" />',
+        '    <source media="(prefers-color-scheme: light)" srcset="./docs/architecture-light.svg" />',
+        '    <img alt="Architecture Diagram" src="./docs/architecture.svg" />',
+        '  </picture>',
+        '</a>',
+        '[Edit this diagram in wirepulse](' + editUrl + ')',
+      ].join('\\n');
+    }
+
+    function getMarkdownSnippet() {
+      const editUrl = buildEditUrl();
+      return '[![Architecture](./docs/architecture.svg)](' + editUrl + ')\\n[Edit this diagram in wirepulse](' + editUrl + ')';
+    }
 
     function copySnippet(text, toastMsg) {
       navigator.clipboard?.writeText(text);
@@ -1107,9 +1122,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       }
     });
     document.getElementById('btn-copy-md-picture').onclick = () =>
-      copySnippet(pictureSnippet, 'Copied GitHub README <picture> snippet!');
+      copySnippet(getPictureSnippet(), 'Copied GitHub README <picture> + Edit link!');
     document.getElementById('btn-copy-md-markdown').onclick = () =>
-      copySnippet(markdownSnippet, 'Copied Markdown embed line!');
+      copySnippet(getMarkdownSnippet(), 'Copied Markdown + Edit link!');
 
     document.getElementById('btn-export-png').onclick = async () => {
       if (!currentSvg) return;
@@ -1206,7 +1221,46 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       }
     });
 
+    async function loadFromSvgQueryParam() {
+      const params = new URLSearchParams(window.location.search);
+      const svgUrl = params.get('svg');
+      if (!svgUrl) return;
+      try {
+        const parsed = new URL(svgUrl);
+        const allowlist = new Set(['raw.githubusercontent.com', 'gist.githubusercontent.com']);
+        if (parsed.protocol !== 'https:' || !allowlist.has(parsed.hostname)) {
+          showToast('Blocked ?svg= host (only raw/gist.githubusercontent.com allowed)');
+          return;
+        }
+        const res = await fetch(parsed.toString());
+        if (!res.ok) {
+          showToast('Could not fetch SVG source (' + res.status + ')');
+          return;
+        }
+        const text = await res.text();
+        // Extract embedded .wp source comment only — never inject raw SVG DOM
+        const match = text.match(/<!--\\s*wirepulse:source:base64\\s+([A-Za-z0-9+/=]+)\\s*-->/);
+        if (!match || !match[1]) {
+          showToast('No embedded wirepulse source found in that SVG');
+          return;
+        }
+        const binary = atob(match[1]);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const decoded = new TextDecoder().decode(bytes);
+        if (decoded) {
+          editor.value = decoded;
+          themeSelect.value = '';
+          showToast('Loaded diagram source from ?svg= URL!');
+          renderNow();
+        }
+      } catch {
+        showToast('Failed to load ?svg= diagram source');
+      }
+    }
+
     renderNow();
+    loadFromSvgQueryParam();
   </script>
 </body>
 </html>`;

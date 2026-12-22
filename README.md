@@ -51,15 +51,53 @@ npx wirepulse repo Rynia/wirepulse -o docs/architecture.svg
 
 `wirepulse` automatically detects frontend frameworks, API servers, AI/LLM SDKs, databases (PostgreSQL, Supabase, SQLite, MongoDB), Redis, Kafka/queues, Docker, and CI pipelines — wiring them into a clean, editable animated SVG!
 
----
-
-## ✨ Already Have a Mermaid Diagram? Upgrade It in 1 Command
-
-Paste any existing Mermaid `flowchart` into the [**Live Web Studio**](https://rynia.github.io/wirepulse/) (`✨ Import Mermaid`) — or convert it right from your terminal:
+For a compact GitHub profile/README tech stack card, use the `stack-card` preset:
 
 ```bash
-# Convert Mermaid (.mmd) → editable .wp with auto-inferred icons & colors
+npx wirepulse repo . -o docs/stack.svg --preset stack-card
+```
+
+---
+
+## Let Your AI Agent Draw Your Architecture (MCP Server)
+
+`wirepulse` ships with a **zero-dependency stdio MCP server** (`npx -y wirepulse mcp`):
+
+### Claude Code
+```bash
+claude mcp add wirepulse -- npx -y wirepulse mcp
+```
+
+### Cursor / Windsurf / Antigravity (`mcp.json`)
+```json
+{
+  "mcpServers": {
+    "wirepulse": {
+      "command": "npx",
+      "args": ["-y", "wirepulse", "mcp"]
+    }
+  }
+}
+```
+
+### Recommended `AGENTS.md` snippet
+```md
+When asked to document or diagram this repository's architecture:
+1. Use the `wirepulse` MCP tools to compile a `.wp` source into a GitHub-CSP-safe SVG.
+2. Validate the generated SVG (`githubSafe: true`) and commit it to `docs/architecture.svg`.
+3. Keep the embedded `.wp` source intact so future updates can run `npx wirepulse extract`.
+```
+
+---
+
+## ✨ Upgrade Mermaid Flowcharts & Docker Compose Stacks in 1 Command
+
+Convert an existing Mermaid `flowchart` **or** a `docker-compose.yml` / `compose.yaml` file right from your terminal:
+
+```bash
+# Convert Mermaid (.mmd) or Docker Compose (.yml/.yaml) → editable .wp
 npx wirepulse import architecture.mmd -o architecture.wp
+npx wirepulse import compose.yaml -o stack.wp
 
 # Or compile a Mermaid file straight into an animated zero-JS SVG!
 npx wirepulse build architecture.mmd -o docs/architecture.svg

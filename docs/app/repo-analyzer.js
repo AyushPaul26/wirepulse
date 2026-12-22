@@ -29,7 +29,8 @@ export function parseGitHubRepoRef(input) {
  * Analyze a repository snapshot (from GitHub public API or local filesystem)
  * and generate a clean, idiomatic animated `wirepulse` `.wp` architecture diagram.
  */
-export function generateWirepulseFromSnapshot(snapshot) {
+export function generateWirepulseFromSnapshot(snapshot, options = {}) {
+    const preset = options.preset || "architecture";
     const lowerFiles = snapshot.files.map((f) => f.toLowerCase());
     const deps = new Set();
     if (snapshot.packageJson) {
@@ -176,13 +177,45 @@ export function generateWirepulseFromSnapshot(snapshot) {
     if (!components.some((c) => c.layer === "client")) {
         addComp({ id: "user", label: "Developer / User", sublabel: "API · CLI · Web", icon: "user", color: "cyan", layer: "client", pulse: true });
     }
-    // Cap at 8 crisp nodes so the generated diagram is clean and legible
-    const finalNodes = components.slice(0, 8);
+    // Cap at 8 crisp nodes for full architecture, or 6 compact nodes for profile stack-card
+    const maxNodes = preset === "stack-card" ? 6 : 8;
+    const finalNodes = components.slice(0, maxNodes);
     const clients = finalNodes.filter((c) => c.layer === "client");
     const cores = finalNodes.filter((c) => c.layer === "core");
     const ais = finalNodes.filter((c) => c.layer === "ai");
     const datas = finalNodes.filter((c) => c.layer === "data");
     const infras = finalNodes.filter((c) => c.layer === "infra");
+    if (preset === "stack-card") {
+        const out = [
+            `title: ${snapshot.name} — Tech Stack`,
+            `subtitle: ${escapeQuote((snapshot.description || "Auto-generated stack card via wirepulse").slice(0, 74))}`,
+            `theme: auto`,
+            `direction: LR`,
+            `speed: slow`,
+            ``,
+            `group stack "Stack Overview" color=violet`,
+            ``,
+        ];
+        for (const n of finalNodes) {
+            const parts = [
+                `node ${n.id} "${escapeQuote(n.label)}"`,
+                `sub="${escapeQuote(n.sublabel)}"`,
+                `icon=${n.icon}`,
+                `color=${n.color}`,
+                `group=stack`,
+            ];
+            if (n.badge)
+                parts.push(`badge="${escapeQuote(n.badge)}"`);
+            if (n.pulse)
+                parts.push(`pulse=true`);
+            out.push(parts.join(" "));
+        }
+        out.push("");
+        for (let i = 0; i < finalNodes.length - 1; i++) {
+            out.push(`${finalNodes[i].id} -> ${finalNodes[i + 1].id} flow=dash color=${finalNodes[i].color}`);
+        }
+        return out.join("\n") + "\n";
+    }
     const activeGroups = [];
     if (clients.length > 0)
         activeGroups.push({ id: "client", label: "Entrypoints", color: "cyan" });
@@ -261,7 +294,7 @@ async function fetchRawFile(owner, repo, branch, filePath) {
  * Fetch a public GitHub repository's metadata, file tree, and manifests directly
  * via GitHub's CORS-enabled public API (works in both browsers and Node.js!).
  */
-export async function analyzeGitHubRepo(repoInput) {
+export async function analyzeGitHubRepo(repoInput, options = {}) {
     const ref = parseGitHubRepoRef(repoInput);
     if (!ref) {
         throw new Error('Enter a valid GitHub repo like "owner/repo" or "https://github.com/owner/repo".');
@@ -330,7 +363,7 @@ export async function analyzeGitHubRepo(repoInput) {
         goModText: goRaw,
         cargoTomlText: cargoRaw,
         dockerComposeText: composeRaw,
-    });
+    }, options);
     return {
         source,
         repoFullName: meta.full_name || `${ref.owner}/${ref.repo}`,

@@ -6,10 +6,12 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import {
   compileDiagram,
+  convertComposeToWirepulse,
   convertMermaidToWirepulse,
   extractSourceFromSvg,
   generateWirepulseFromSnapshot,
   handleMcpRequest,
+  isDockerComposeSource,
   isMermaidSource,
   layoutDiagram,
   parseDiagram,
@@ -428,5 +430,65 @@ describe("Self-contained SVGs & MCP server (v0.4.0)", () => {
     });
     const wpText = (extractRes?.result as { content: Array<{ text: string }> }).content[0].text;
     assert.ok(wpText.includes("title: MCP Test"));
+  });
+});
+
+describe("Docker Compose importer & stack-card preset (v0.5.0)", () => {
+  it("detects and converts Docker Compose YAML into a GitHub-CSP-safe animated SVG", () => {
+    const compose = `
+services:
+  gateway:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+  api:
+    image: python:3.12-slim
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_started
+  cache:
+    image: redis:7-alpine
+  db:
+    image: postgres:16-alpine
+`;
+    assert.equal(isDockerComposeSource(compose), true);
+    assert.equal(isDockerComposeSource("flowchart LR\n  A --> B"), false);
+
+    const wp = convertComposeToWirepulse(compose, { title: "Demo Stack" });
+    assert.ok(wp.includes("title: Demo Stack"));
+    assert.ok(wp.includes("node gateway"));
+    assert.ok(wp.includes("node db"));
+    assert.ok(wp.includes("api -> db"));
+    assert.ok(wp.includes("api -> cache"));
+
+    const compiled = compileDiagram(wp);
+    assert.equal(compiled.errors.length, 0);
+    assert.equal(compiled.validation.githubSafe, true);
+  });
+
+  it("generates a compact profile stack-card preset from a repo snapshot", () => {
+    const wp = generateWirepulseFromSnapshot(
+      {
+        name: "my-stack",
+        description: "Full-stack TypeScript app",
+        files: ["package.json", ".github/workflows/ci.yml", "Dockerfile"],
+        packageJson: {
+          name: "my-stack",
+          dependencies: { next: "15.0.0", pg: "8.0.0", redis: "4.0.0", openai: "4.0.0" },
+        },
+      },
+      { preset: "stack-card" }
+    );
+    assert.ok(wp.includes("title: my-stack — Tech Stack"));
+    assert.ok(wp.includes('group stack "Stack Overview"'));
+    const compiled = compileDiagram(wp);
+    assert.equal(compiled.errors.length, 0);
+    assert.equal(compiled.validation.githubSafe, true);
   });
 });
