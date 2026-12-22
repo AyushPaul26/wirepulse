@@ -454,6 +454,33 @@ describe("Self-contained SVGs & MCP server (v0.4.0)", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("handles MCP get_template for a valid ID and an unknown ID", () => {
+    const listRes = handleMcpRequest({ jsonrpc: "2.0", id: 6, method: "tools/list" });
+    const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools;
+    assert.ok(tools.some((t) => t.name === "get_template"));
+
+    const okRes = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 7,
+      method: "tools/call",
+      params: { name: "get_template", arguments: { id: TEMPLATES[0].id } },
+    });
+    const okResult = okRes?.result as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(okResult.isError, undefined);
+    assert.equal(okResult.content[0].text, TEMPLATES[0].source);
+
+    const missingRes = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 8,
+      method: "tools/call",
+      params: { name: "get_template", arguments: { id: "does-not-exist" } },
+    });
+    const missingResult = missingRes?.result as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(missingResult.isError, true);
+    assert.ok(missingResult.content[0].text.includes("does-not-exist"));
+    assert.ok(missingResult.content[0].text.includes(TEMPLATES[0].id));
+  });
 });
 
 describe("Docker Compose importer & stack-card preset (v0.5.0)", () => {

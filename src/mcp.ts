@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { compileDiagram, extractSourceFromSvg, VERSION } from "./index.js";
-import { TEMPLATES } from "./templates.js";
+import { TEMPLATES, getTemplateById } from "./templates.js";
 import { ACCENT_NAMES, THEME_NAMES } from "./themes.js";
 import type { ThemeName } from "./types.js";
 
@@ -78,6 +78,20 @@ const MCP_TOOLS = [
       properties: {},
     },
   },
+  {
+    name: "get_template",
+    description: "Get the full .wp source of a built-in wirepulse architecture template by ID.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: {
+          type: "string",
+          description: "Template ID from list_templates.",
+        },
+      },
+      required: ["id"],
+    },
+  },
 ];
 
 function toolText(text: string, isError = false) {
@@ -140,6 +154,27 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse | null {
         jsonrpc: "2.0",
         id,
         result: toolText(JSON.stringify(list, null, 2)),
+      };
+    }
+
+    if (toolName === "get_template") {
+      const templateId = typeof args.id === "string" ? args.id.trim() : "";
+      const template = templateId ? getTemplateById(templateId) : undefined;
+      if (!template) {
+        const available = TEMPLATES.map((t) => t.id).join(", ");
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolText(
+            `Template not found: ${templateId || "(missing id)"}. Available templates: ${available}`,
+            true
+          ),
+        };
+      }
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: toolText(template.source),
       };
     }
 
