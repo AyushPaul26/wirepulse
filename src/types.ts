@@ -8,7 +8,9 @@ export type ThemeName =
   | "catppuccin"
   | "nord"
   | "gruvbox"
-  | "solarized";
+  | "solarized"
+  | "dracula"
+  | "tokyo-night";
 
 export type AccentColor =
   | "cyan"

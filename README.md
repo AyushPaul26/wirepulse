@@ -145,7 +145,7 @@ Point your agent (Claude Code, Cursor, Codex, Antigravity, or Copilot) to [`SKIL
 ```yaml
 title: AI Coding Agent & MCP Runtime
 subtitle: Pure zero-JS animated SVG — auto-adapts to GitHub Light & Dark mode
-theme: auto          # auto | midnight | linear | blueprint | terminal | paper | catppuccin | nord | gruvbox | solarized
+theme: auto          # auto | midnight | linear | blueprint | terminal | paper | catppuccin | nord | gruvbox | solarized | dracula | tokyo-night
 direction: LR        # LR | TB
 speed: normal        # slow | normal | fast
 
@@ -167,14 +167,14 @@ router -> vec "semantic search" flow=packet color=amber
 router -> web "fetch url" flow=pulse color=rose
 ```
 
-The dark presets include [Catppuccin Mocha](https://catppuccin.com/palette/#mocha) (`catppuccin`), [Nord](https://www.nordtheme.com/docs/colors-and-palettes/) (`nord`) and [Gruvbox Dark](https://github.com/morhetz/gruvbox#palette) (`gruvbox`). For a warm light background, use [Solarized Light](https://ethanschoonover.com/solarized/) (`solarized`).
+Built-in community palettes include [Catppuccin Mocha](https://catppuccin.com/palette/#mocha) (`catppuccin`), [Nord](https://www.nordtheme.com/docs/colors-and-palettes/) (`nord`), [Gruvbox Dark](https://github.com/morhetz/gruvbox#palette) (`gruvbox`), [Solarized Light](https://ethanschoonover.com/solarized/) (`solarized`), [Dracula](https://draculatheme.com/contribute) (`dracula`), and [Tokyo Night](https://github.com/folke/tokyonight.nvim) (`tokyo-night`).
 
 ### Layout, Styling & Animation Reference
 
 - **Automatic Layered Layout:** Omit coordinates and `wirepulse` computes a clean topological layout with barycenter crossing minimization. Override any node with `col=1 row=2` (or drag it in Studio!).
 - **Flow Types:** `flow=packet` (glowing moving data packets), `flow=dash` (flowing dashed wire), `flow=pulse` (traveling light wave), `flow=solid` (clean static wire).
 - **Bidirectional Wires:** Use `<->` (or `bidir=true`) for two-way arrowheads and reverse-direction return packets.
-- **Themes:** `auto` (adapts seamlessly to GitHub Light & Dark via `@media (prefers-color-scheme: dark)`), `midnight`, `linear`, `blueprint`, `terminal`, `paper`, `catppuccin`, `nord`, `gruvbox`, `solarized`.
+- **Themes:** `auto` (adapts seamlessly to GitHub Light & Dark via `@media (prefers-color-scheme: dark)`), `midnight`, `linear`, `blueprint`, `terminal`, `paper`, `catppuccin`, `nord`, `gruvbox`, `solarized`, `dracula`, `tokyo-night`.
 - **Accents:** `cyan`, `violet`, `emerald`, `amber`, `rose`, `blue`, `orange`, `slate`.
 - **30 Built-In Inline Vector Icons:** `browser`, `terminal`, `server`, `database`, `bolt`, `cache`, `queue`, `shield`, `sparkles`, `ai`, `cpu`, `git`, `globe`, `cloud`, `box`, `user`, `mobile`, `code`, `lock`, `plug`, `layers`, `storage`, `chart`, `mail`, `clock`, `key`, `search`, `check`, `api`, `lambda`.
 

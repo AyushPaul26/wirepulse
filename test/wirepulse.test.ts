@@ -146,6 +146,8 @@ describe("renderSvg & validateSvg", () => {
     { theme: "nord", mode: "dark", background: "#2e3440", foreground: "#eceff4" },
     { theme: "gruvbox", mode: "dark", background: "#282828", foreground: "#ebdbb2" },
     { theme: "solarized", mode: "light", background: "#fdf6e3", foreground: "#073642" },
+    { theme: "dracula", mode: "dark", background: "#282a36", foreground: "#f8f8f2" },
+    { theme: "tokyo-night", mode: "dark", background: "#1a1b26", foreground: "#c0caf5" },
   ]) {
     it(`compiles a GitHub-CSP-safe diagram with the ${theme} palette`, () => {
       const source = `
