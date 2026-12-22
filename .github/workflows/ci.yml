@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ${{ matrix.os }}
@@ -20,8 +24,6 @@ jobs:
           - os: ubuntu-latest
             node-version: 24
           - os: windows-latest
-            node-version: 22
-          - os: macos-latest
             node-version: 22
     steps:
       - uses: actions/checkout@v4

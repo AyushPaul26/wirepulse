@@ -10,6 +10,7 @@
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-success.svg)](#why-wirepulse)
 [![GitHub CSP Safe](https://img.shields.io/badge/GitHub%20CSP-Safe%20(0%20scripts)-22d3ee.svg)](#github-readme-csp-safety)
+[![Glama MCP Server](https://glama.ai/mcp/servers/Rynia/wirepulse/badges/score.svg)](https://glama.ai/mcp/servers/Rynia/wirepulse)
 
 ![AI Coding Agent & MCP Runtime — generated with wirepulse](./examples/ai-agent-mcp.svg)
 
