@@ -158,6 +158,17 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse | null {
           : undefined;
       const res = compileDiagram(source, { theme });
 
+      if (res.errors.length > 0) {
+        const msg =
+          "Parse errors:\n" +
+          res.errors.map((e) => `Line ${e.line}: ${e.message}`).join("\n");
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolText(msg, true),
+        };
+      }
+
       if (typeof args.outPath === "string" && args.outPath.trim()) {
         const resolved = path.resolve(args.outPath);
         const dir = path.dirname(resolved);

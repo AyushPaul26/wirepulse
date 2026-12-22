@@ -75,6 +75,7 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
   let current: ComposeService | null = null;
   let section: "depends_on" | "ports" | null = null;
   let sectionIndent = 0;
+  let dependsOnChildIndent: number | null = null;
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
@@ -107,6 +108,7 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
       current = { name, ports: [], dependsOn: [] };
       services.push(current);
       section = null;
+      dependsOnChildIndent = null;
       continue;
     }
 
@@ -115,16 +117,23 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
     if (indent > serviceIndent) {
       if (section && indent > sectionIndent) {
         if (section === "depends_on") {
-          const listMatch = /^-\s*(.+)$/.exec(clean);
-          if (listMatch) {
-            current.dependsOn.push(stripQuotes(listMatch[1]));
-            continue;
+          if (dependsOnChildIndent === null) {
+            dependsOnChildIndent = indent;
           }
-          const mapMatch = /^([A-Za-z0-9_.-]+)\s*:/.exec(clean);
-          if (mapMatch) {
-            current.dependsOn.push(mapMatch[1]);
-            continue;
+          if (indent === dependsOnChildIndent) {
+            const listMatch = /^-\s*(.+)$/.exec(clean);
+            if (listMatch) {
+              current.dependsOn.push(stripQuotes(listMatch[1]));
+              continue;
+            }
+            const mapMatch = /^([A-Za-z0-9_.-]+)\s*:/.exec(clean);
+            if (mapMatch) {
+              current.dependsOn.push(mapMatch[1]);
+              continue;
+            }
           }
+          // Ignore nested long-form keys (e.g. condition, restart, required)
+          continue;
         } else if (section === "ports") {
           const listMatch = /^-\s*(.+)$/.exec(clean);
           if (listMatch) {
@@ -136,6 +145,7 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
 
       if (indent <= sectionIndent) {
         section = null;
+        dependsOnChildIndent = null;
       }
 
       const imageMatch = /^image\s*:\s*(.+)$/.exec(clean);
@@ -156,6 +166,7 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
         } else {
           section = "depends_on";
           sectionIndent = indent;
+          dependsOnChildIndent = null;
         }
         continue;
       }
@@ -288,11 +299,6 @@ export function convertComposeToWirepulse(
 
   if (edges.length > 0) {
     out.push(...edges);
-  } else {
-    // Wire simple left-to-right flow when no depends_on is declared
-    for (let i = 0; i < classified.length - 1; i++) {
-      out.push(`${classified[i].id} -> ${classified[i + 1].id} "network" flow=dash color=${classified[i].meta.color}`);
-    }
   }
 
   return out.join("\n") + "\n";

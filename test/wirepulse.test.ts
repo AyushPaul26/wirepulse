@@ -15,6 +15,7 @@ import {
   isMermaidSource,
   layoutDiagram,
   parseDiagram,
+  parseDockerCompose,
   parseGitHubRepoRef,
   renderSvg,
   startStudioServer,
@@ -431,6 +432,28 @@ describe("Self-contained SVGs & MCP server (v0.4.0)", () => {
     const wpText = (extractRes?.result as { content: Array<{ text: string }> }).content[0].text;
     assert.ok(wpText.includes("title: MCP Test"));
   });
+
+  it("returns isError and skips writing outPath when compile_diagram hits parse errors", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wp-mcp-err-"));
+    const outFile = path.join(tmpDir, "should-not-exist.svg");
+    try {
+      const res = handleMcpRequest({
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: {
+          name: "compile_diagram",
+          arguments: { source: "not valid syntax line\n", outPath: outFile },
+        },
+      });
+      const result = res?.result as { isError?: boolean; content: Array<{ text: string }> };
+      assert.equal(result.isError, true);
+      assert.ok(result.content[0].text.includes("Line 1:"));
+      assert.equal(fs.existsSync(outFile), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("Docker Compose importer & stack-card preset (v0.5.0)", () => {
@@ -460,13 +483,36 @@ services:
     assert.equal(isDockerComposeSource(compose), true);
     assert.equal(isDockerComposeSource("flowchart LR\n  A --> B"), false);
 
+    const services = parseDockerCompose(compose);
+    const apiSvc = services.find((s) => s.name === "api")!;
+    assert.deepEqual(apiSvc.dependsOn, ["db", "cache"]);
+
     const wp = convertComposeToWirepulse(compose, { title: "Demo Stack" });
     assert.ok(wp.includes("title: Demo Stack"));
     assert.ok(wp.includes("node gateway"));
     assert.ok(wp.includes("node db"));
     assert.ok(wp.includes("api -> db"));
     assert.ok(wp.includes("api -> cache"));
+    assert.ok(!wp.includes("condition"));
+    assert.ok(!wp.includes("restart"));
 
+    const compiled = compileDiagram(wp);
+    assert.equal(compiled.errors.length, 0);
+    assert.equal(compiled.validation.githubSafe, true);
+  });
+
+  it("does not fabricate edges when Docker Compose services omit depends_on", () => {
+    const compose = `
+services:
+  postgres:
+    image: postgres:16
+  redis:
+    image: redis:7
+  worker:
+    image: node:22
+`;
+    const wp = convertComposeToWirepulse(compose);
+    assert.ok(!wp.includes("->"));
     const compiled = compileDiagram(wp);
     assert.equal(compiled.errors.length, 0);
     assert.equal(compiled.validation.githubSafe, true);
