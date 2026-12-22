@@ -2,6 +2,16 @@
 
 All notable changes to `wirepulse` will be documented in this file.
 
+## [0.5.1] - 2026-12-22
+
+### Added
+- **Official MCP Registry Metadata:** Added `mcpName` (`io.github.Rynia/wirepulse`) to `package.json` and a `server.json` manifest targeting `npx wirepulse@0.5.1 mcp` so `wirepulse` can be listed in the Official MCP Registry.
+
+### Fixed
+- **MCP `compile_diagram` Error Guard:** Returns `isError: true` with line-numbered parse errors and skips writing `outPath` when input fails to parse.
+- **Docker Compose Importer Reliability:** Properly ignores nested keys (`condition`, `restart`) in long-form `depends_on` blocks and no longer fabricates sequential edges when services omit `depends_on`.
+- **CI Alignment:** CI workflow now runs `npm run contrib:check` directly to match local contributor verification.
+
 ## [0.5.0] - 2026-12-22
 
 ### Added

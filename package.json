@@ -1,6 +1,7 @@
 {
   "name": "wirepulse",
-  "version": "0.5.0",
+  "version": "0.5.1",
+  "mcpName": "io.github.Rynia/wirepulse",
   "description": "Zero-dependency Diagram-as-Code compiler and local Visual Studio for pure zero-JS animated architecture SVGs that work natively in GitHub READMEs.",
   "keywords": [
     "svg",
@@ -14,7 +15,8 @@
     "dark-mode",
     "visualization",
     "cli",
-    "studio"
+    "studio",
+    "mcp"
   ],
   "license": "MIT",
   "author": "Rynia",
