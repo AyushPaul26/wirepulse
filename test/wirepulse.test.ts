@@ -206,6 +206,8 @@ describe("Studio HTTP server", () => {
       assert.equal(htmlRes.status, 200);
       const html = await htmlRes.text();
       assert.ok(html.includes("wirepulse studio"));
+      assert.ok(html.includes("e.key === 'Escape'"));
+      assert.ok(html.includes("(e.metaKey || e.ctrlKey) && e.key === 'Enter'"));
 
       const healthRes = await fetch(`${studio.url}/api/health`);
       const health = (await healthRes.json()) as { ok: boolean };
