@@ -547,6 +547,62 @@ services:
     assert.equal(compiled.validation.githubSafe, true);
   });
 
+  it("parses host-IP short bindings, protocols, and long-syntax port objects", () => {
+    const compose = `
+services:
+  proxy:
+    image: nginx:1.27-alpine
+    ports:
+      - "127.0.0.1:8080:80"
+      - "8443:443/tcp"
+    depends_on:
+      - api
+  api:
+    image: node:22-alpine
+    ports:
+      - target: 3000
+        published: "3001"
+        protocol: tcp
+        mode: host
+      - { target: 5432, published: "5432" }
+  db:
+    image: postgres:16-alpine
+    ports:
+      - target: 5432
+        published: "5433"
+        host_ip: 127.0.0.1
+        protocol: tcp
+  ipv6_edge:
+    image: caddy:2-alpine
+    ports:
+      - "[::1]:9090:90"
+`;
+    const services = parseDockerCompose(compose);
+    assert.deepEqual(
+      services.map((s) => s.name),
+      ["proxy", "api", "db", "ipv6_edge"]
+    );
+    assert.deepEqual(services[0].ports, ["127.0.0.1:8080:80", "8443:443/tcp"]);
+    assert.deepEqual(services[1].ports, ["3001:3000/tcp", "5432:5432"]);
+    assert.deepEqual(services[2].ports, ["127.0.0.1:5433:5432/tcp"]);
+    assert.deepEqual(services[3].ports, ["[::1]:9090:90"]);
+
+    const wp = convertComposeToWirepulse(compose);
+    assert.ok(wp.includes('node proxy "proxy"'));
+    assert.ok(wp.includes('badge=":8080"'));
+    assert.ok(wp.includes('badge=":3001"'));
+    assert.ok(wp.includes('badge=":5433"'));
+    assert.ok(wp.includes('badge=":9090"'));
+    assert.ok(wp.includes('proxy -> api "depends_on"'));
+    assert.ok(!wp.includes("api -> db"));
+    assert.ok(!wp.includes("target:"));
+    assert.ok(!wp.includes("published:"));
+
+    const compiled = compileDiagram(wp);
+    assert.equal(compiled.errors.length, 0);
+    assert.equal(compiled.validation.githubSafe, true);
+  });
+
   it("generates a compact profile stack-card preset from a repo snapshot", () => {
     const wp = generateWirepulseFromSnapshot(
       {

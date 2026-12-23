@@ -61,6 +61,57 @@ export function isDockerComposeSource(text: string): boolean {
   return /(^|\n)\s*services\s*:/m.test(text) && /(image|build|ports|depends_on)\s*:/m.test(text);
 }
 
+interface PendingPort {
+  hostIp?: string;
+  published?: string;
+  target?: string;
+  protocol?: string;
+}
+
+function formatLongPort(port: PendingPort): string | null {
+  const target = port.target?.trim();
+  const published = port.published?.trim();
+  const hostIp = port.hostIp?.trim();
+  const protocol = port.protocol?.trim();
+  let spec: string;
+  if (published && target) {
+    spec = hostIp ? `${hostIp}:${published}:${target}` : `${published}:${target}`;
+  } else if (published) {
+    spec = hostIp ? `${hostIp}:${published}` : published;
+  } else if (target) {
+    spec = target;
+  } else {
+    return null;
+  }
+  return protocol ? `${spec}/${protocol}` : spec;
+}
+
+function parsePortEntryField(port: PendingPort, entry: string): boolean {
+  const kv = /^(host_ip|published|target|protocol)\s*:\s*(.+)$/.exec(entry);
+  if (!kv) return false;
+  const key = kv[1];
+  const value = stripQuotes(kv[2]);
+  if (!value) return true;
+  if (key === "host_ip") port.hostIp = value;
+  else if (key === "published") port.published = value;
+  else if (key === "target") port.target = value;
+  else if (key === "protocol") port.protocol = value;
+  return true;
+}
+
+function extractHostPort(portSpec: string): string | undefined {
+  const withoutProto = portSpec.trim().replace(/\/(tcp|udp|sctp)$/i, "");
+  // Handle IPv6 host binding like [::1]:8080:80
+  const ipv6Match = /^\[[^\]]+\]:([^:]+):[^:]+$/.exec(withoutProto);
+  if (ipv6Match) return ipv6Match[1];
+  const parts = withoutProto.split(":");
+  if (parts.length >= 3) {
+    // e.g. 127.0.0.1:8080:80 -> 8080
+    return parts[parts.length - 2];
+  }
+  return parts[0] || undefined;
+}
+
 /**
  * Zero-dependency parser for the core subset of Docker Compose YAML
  * (`services`, `image`, `depends_on`, and `ports`).
@@ -76,6 +127,16 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
   let section: "depends_on" | "ports" | null = null;
   let sectionIndent = 0;
   let dependsOnChildIndent: number | null = null;
+  let portItemIndent: number | null = null;
+  let pendingPort: PendingPort | null = null;
+
+  const flushPendingPort = (): void => {
+    if (current && pendingPort) {
+      const formatted = formatLongPort(pendingPort);
+      if (formatted) current.ports.push(formatted);
+    }
+    pendingPort = null;
+  };
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
@@ -93,6 +154,7 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
     }
 
     if (indent <= servicesIndent) {
+      flushPendingPort();
       inServices = false;
       current = null;
       section = null;
@@ -104,11 +166,13 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
     }
 
     if (serviceIndent !== null && indent === serviceIndent && /^[A-Za-z0-9_.-]+\s*:/.test(clean)) {
+      flushPendingPort();
       const name = clean.slice(0, clean.indexOf(":")).trim();
       current = { name, ports: [], dependsOn: [] };
       services.push(current);
       section = null;
       dependsOnChildIndent = null;
+      portItemIndent = null;
       continue;
     }
 
@@ -136,16 +200,44 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
           continue;
         } else if (section === "ports") {
           const listMatch = /^-\s*(.+)$/.exec(clean);
-          if (listMatch) {
-            current.ports.push(stripQuotes(listMatch[1]));
+          if (listMatch && (portItemIndent === null || indent === portItemIndent)) {
+            flushPendingPort();
+            portItemIndent = indent;
+            const item = listMatch[1].trim();
+            // Inline flow-mapping: { target: 5432, published: "5432", protocol: tcp }
+            if (item.startsWith("{") && item.endsWith("}")) {
+              const flowPort: PendingPort = {};
+              for (const part of item.slice(1, -1).split(",")) {
+                parsePortEntryField(flowPort, part.trim());
+              }
+              const formatted = formatLongPort(flowPort);
+              if (formatted) current.ports.push(formatted);
+              continue;
+            }
+            // Start of multi-line long-syntax object: - target: 5432
+            const longPort: PendingPort = {};
+            if (parsePortEntryField(longPort, item)) {
+              pendingPort = longPort;
+              continue;
+            }
+            current.ports.push(stripQuotes(item));
+            continue;
+          }
+          if (pendingPort && (portItemIndent === null || indent > portItemIndent)) {
+            if (parsePortEntryField(pendingPort, clean)) {
+              continue;
+            }
+            // Ignore unrecognized long-syntax keys (e.g. mode, name, app_protocol)
             continue;
           }
         }
       }
 
       if (indent <= sectionIndent) {
+        flushPendingPort();
         section = null;
         dependsOnChildIndent = null;
+        portItemIndent = null;
       }
 
       const imageMatch = /^image\s*:\s*(.+)$/.exec(clean);
@@ -174,6 +266,7 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
       if (/^ports\s*:/.test(clean)) {
         section = "ports";
         sectionIndent = indent;
+        portItemIndent = null;
         continue;
       }
 
@@ -183,6 +276,7 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
     }
   }
 
+  flushPendingPort();
   return services;
 }
 
@@ -274,7 +368,7 @@ export function convertComposeToWirepulse(
       `group=${meta.group}`,
     ];
     if (svc.ports[0]) {
-      const hostPort = svc.ports[0].split(":")[0];
+      const hostPort = extractHostPort(svc.ports[0]);
       if (hostPort) parts.push(`badge=":${escapeQuote(hostPort)}"`);
     }
     if (meta.group === "edge" || meta.group === "app") {
