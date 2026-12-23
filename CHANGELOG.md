@@ -2,6 +2,16 @@
 
 All notable changes to `wirepulse` will be documented in this file.
 
+## [0.5.2] - 2026-12-23
+
+### Added
+- **MCP `get_template` Tool** (PR #22 by `@shiwng`): Fetches the full `.wp` source for any built-in template ID using `getTemplateById`, returning `isError: true` with available IDs when not found.
+- **Studio Keyboard Shortcuts** (PR #23 by `@shiwng`): `Esc` closes modals/copy menu, and `Cmd/Ctrl+Enter` forces an immediate re-render from the editor.
+- **Extended Docker Compose Port Parsing** (PR #24 by `@briandicky09`): Supports IPv4/IPv6 host-IP short bindings (`127.0.0.1:8080:80`, `[::1]:9090:90`), protocol suffixes (`8443:443/tcp`), multi-line long-syntax port objects (`target`, `published`, `protocol`, `host_ip`), and inline flow mappings (`{ target: 5432, published: "5432" }`), plus `extractHostPort()` for accurate node badges.
+
+### Changed
+- **CI & Docs:** Dropped capacity-blocked `macos-latest` runner in favor of reliable Ubuntu (Node 20/22/24) + Windows (Node 22) matrix with `concurrency`, added Glama score badge to `README.md`, and added `.github/PULL_REQUEST_TEMPLATE.md`.
+
 ## [0.5.1] - 2026-12-22
 
 ### Added

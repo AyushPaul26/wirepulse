@@ -1,6 +1,6 @@
 {
   "name": "wirepulse",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "mcpName": "io.github.Rynia/wirepulse",
   "description": "Zero-dependency Diagram-as-Code compiler and local Visual Studio for pure zero-JS animated architecture SVGs that work natively in GitHub READMEs.",
   "keywords": [

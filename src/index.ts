@@ -4,7 +4,7 @@ import { renderSvg } from "./renderer.js";
 import type { ParseError, RenderOptions, ValidationResult } from "./types.js";
 import { validateSvg } from "./validator.js";
 
-export const VERSION = "0.5.1";
+export const VERSION = "0.5.2";
 
 const SOURCE_MARKER_PREFIX = "<!-- wirepulse:source:base64 ";
 const SOURCE_MARKER_REGEX = /<!--\s*wirepulse:source:base64\s+([A-Za-z0-9+/=]+)\s*-->/;
