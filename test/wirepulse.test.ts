@@ -603,6 +603,113 @@ services:
     assert.equal(compiled.validation.githubSafe, true);
   });
 
+  it("imports named volumes and custom networks without inventing dependencies", () => {
+    const compose = `
+services:
+  api:
+    image: node:22
+    ports:
+      - "8080:80"
+    volumes:
+      - "pgdata:/data:ro"
+      - ./local:/tmp/local
+      - /anonymous
+      - type: volume
+        source: logs
+        target: /logs
+      - type: bind
+        source: local
+        target: /mnt
+    networks:
+      - backend
+  db:
+    image: postgres:16
+    volumes:
+      - target: /pg
+        source: pgdata
+        type: volume
+    networks:
+      backend:
+        aliases:
+          - database
+  worker:
+    image: node:22
+    networks: [backend, frontend]
+    volumes:
+      - { type: volume, source: logs, target: /logs }
+    depends_on: [db]
+    deploy:
+      labels:
+        image: ignored
+        networks: [wrong]
+  idle:
+    image: redis:7
+volumes:
+  pgdata:
+  logs:
+networks:
+  backend:
+  frontend:
+`;
+    const services = parseDockerCompose(compose);
+    assert.deepEqual(services.map(s => s.name), ["api", "db", "worker", "idle"]);
+    assert.deepEqual(services.map(s => [s.name, s.volumes, s.networks]), [
+      ["api", ["pgdata", "logs"], ["backend"]],
+      ["db", ["pgdata"], ["backend"]],
+      ["worker", ["logs"], ["backend", "frontend"]],
+      ["idle", [], []],
+    ]);
+    assert.equal(services[2].image, "node:22");
+    const wp = convertComposeToWirepulse(compose);
+    assert.ok(wp.includes('"Network: backend"'));
+    assert.ok(wp.includes('"Networks: backend, frontend"'));
+    assert.ok(wp.includes('badge=":8080 | vol:pgdata+1"'));
+    assert.ok(wp.includes('badge="vol:pgdata"'));
+    assert.ok(wp.includes('badge="vol:logs"'));
+    assert.equal(wp.split("\n").filter(line => line.includes(" -> ")).length, 1);
+    assert.ok(wp.includes('worker -> db "depends_on"'));
+    assert.ok(!wp.includes("wrong"));
+    assert.ok(!wp.includes("/tmp/local"));
+    const compiled = compileDiagram(wp);
+    assert.equal(compiled.errors.length, 0);
+    assert.equal(compiled.validation.githubSafe, true);
+  });
+
+  it("keeps indentationless lists, named resources and nested options distinct", () => {
+    const compose = [
+      "services:",
+      "  worker:",
+      "    build: .",
+      "    volumes:",
+      "    - source:/data",
+      "    - x:/data:ro",
+      "    - C:/data:/host",
+      "    - C:\\data:/host",
+      "    - type: volume",
+      "      source: cache",
+      "      target: /cache",
+      "      volume:",
+      "        source: ignored",
+      "    - cache:/another",
+      "    networks:",
+      "    - backend",
+      "    - backend",
+      "    deploy:",
+      "      labels:",
+      "        volumes: [wrong:/data]",
+      "  other:",
+      "    volumes: [data:/store, ./local:/mount]",
+      "    networks: [frontend]",
+    ].join("\n");
+    const [worker, other] = parseDockerCompose(compose);
+    assert.deepEqual(worker.volumes, ["source", "x", "cache"]);
+    assert.deepEqual(worker.networks, ["backend"]);
+    assert.deepEqual(other.volumes, ["data"]);
+    assert.deepEqual(other.networks, ["frontend"]);
+    assert.equal(isDockerComposeSource("services:\n  worker:\n    networks: [backend]"), true);
+    assert.equal(compileDiagram(convertComposeToWirepulse(compose)).validation.githubSafe, true);
+  });
+
   it("generates a compact profile stack-card preset from a repo snapshot", () => {
     const wp = generateWirepulseFromSnapshot(
       {

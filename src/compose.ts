@@ -5,6 +5,8 @@ export interface ComposeService {
   image?: string;
   ports: string[];
   dependsOn: string[];
+  volumes: string[];
+  networks: string[];
 }
 
 export interface ComposeConvertOptions {
@@ -58,7 +60,7 @@ function stripQuotes(s: string): string {
  * Detect whether raw text looks like a Docker Compose YAML file.
  */
 export function isDockerComposeSource(text: string): boolean {
-  return /(^|\n)\s*services\s*:/m.test(text) && /(image|build|ports|depends_on)\s*:/m.test(text);
+  return /(^|\n)\s*services\s*:/m.test(text) && /(image|build|ports|depends_on|volumes|networks)\s*:/m.test(text);
 }
 
 interface PendingPort {
@@ -112,9 +114,37 @@ function extractHostPort(portSpec: string): string | undefined {
   return parts[0] || undefined;
 }
 
+interface PendingVolume {
+  type?: string;
+  source?: string;
+}
+
+function parseVolumeField(volume: PendingVolume, entry: string): boolean {
+  const kv = /^(type|source|target|read_only|consistency|volume|bind|tmpfs)\s*:(?:\s+(.*)|$)/.exec(entry);
+  if (!kv) return false;
+  if (kv[1] === "type") volume.type = stripQuotes(kv[2] ?? "");
+  if (kv[1] === "source") volume.source = stripQuotes(kv[2] ?? "");
+  return true;
+}
+
+function addNamedResource(resources: string[], value: string): void {
+  const name = stripQuotes(value);
+  // Named resources, not host paths, anonymous mounts or interpolation.
+  if (/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name) && !resources.includes(name)) {
+    resources.push(name);
+  }
+}
+
+function addShortVolume(volumes: string[], value: string): void {
+  const entry = stripQuotes(value);
+  if (/^[A-Za-z]:\\/.test(entry) || /^[A-Za-z]:\/[^:]*:[\\/]/.test(entry)) return;
+  const colon = entry.indexOf(":");
+  if (colon > 0) addNamedResource(volumes, entry.slice(0, colon));
+}
+
 /**
  * Zero-dependency parser for the core subset of Docker Compose YAML
- * (`services`, `image`, `depends_on`, and `ports`).
+ * (`services`, `image`, `depends_on`, `ports`, named volumes and networks).
  */
 export function parseDockerCompose(yamlText: string): ComposeService[] {
   const lines = yamlText.replace(/\r\n/g, "\n").split("\n");
@@ -124,7 +154,11 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
   let servicesIndent = 0;
   let serviceIndent: number | null = null;
   let current: ComposeService | null = null;
-  let section: "depends_on" | "ports" | null = null;
+  let section: "depends_on" | "ports" | "volumes" | "networks" | null = null;
+  let propertyIndent: number | null = null;
+  let resourceIndent: number | null = null;
+  let volumeFieldIndent: number | null = null;
+  let pendingVolume: PendingVolume | null = null;
   let sectionIndent = 0;
   let dependsOnChildIndent: number | null = null;
   let portItemIndent: number | null = null;
@@ -136,6 +170,23 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
       if (formatted) current.ports.push(formatted);
     }
     pendingPort = null;
+  };
+
+  const flushPendingVolume = (): void => {
+    if (current && pendingVolume?.type === "volume" && pendingVolume.source) {
+      addNamedResource(current.volumes, pendingVolume.source);
+    }
+    pendingVolume = null;
+    volumeFieldIndent = null;
+  };
+
+  const resetSection = (): void => {
+    flushPendingPort();
+    flushPendingVolume();
+    section = null;
+    dependsOnChildIndent = null;
+    portItemIndent = null;
+    resourceIndent = null;
   };
 
   for (const rawLine of lines) {
@@ -154,7 +205,7 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
     }
 
     if (indent <= servicesIndent) {
-      flushPendingPort();
+      resetSection();
       inServices = false;
       current = null;
       section = null;
@@ -166,20 +217,18 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
     }
 
     if (serviceIndent !== null && indent === serviceIndent && /^[A-Za-z0-9_.-]+\s*:/.test(clean)) {
-      flushPendingPort();
+      resetSection();
       const name = clean.slice(0, clean.indexOf(":")).trim();
-      current = { name, ports: [], dependsOn: [] };
+      current = { name, ports: [], dependsOn: [], volumes: [], networks: [] };
+      propertyIndent = null;
       services.push(current);
-      section = null;
-      dependsOnChildIndent = null;
-      portItemIndent = null;
       continue;
     }
 
     if (!current || serviceIndent === null) continue;
 
     if (indent > serviceIndent) {
-      if (section && indent > sectionIndent) {
+      if (section && (indent > sectionIndent || (indent === sectionIndent && /^-\s/.test(clean)))) {
         if (section === "depends_on") {
           if (dependsOnChildIndent === null) {
             dependsOnChildIndent = indent;
@@ -197,6 +246,36 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
             }
           }
           // Ignore nested long-form keys (e.g. condition, restart, required)
+          continue;
+        } else if (section === "networks") {
+          if (resourceIndent === null) resourceIndent = indent;
+          if (indent === resourceIndent) {
+            const listMatch = /^-\s*(.+)$/.exec(clean);
+            const mapMatch = /^([A-Za-z0-9_.-]+)\s*:/.exec(clean);
+            if (listMatch) addNamedResource(current.networks, listMatch[1]);
+            else if (mapMatch) addNamedResource(current.networks, mapMatch[1]);
+          }
+          continue;
+        } else if (section === "volumes") {
+          const listMatch = /^-\s*(.+)$/.exec(clean);
+          if (listMatch && (resourceIndent === null || indent === resourceIndent)) {
+            flushPendingVolume();
+            resourceIndent = indent;
+            const item = listMatch[1].trim();
+            if (item.startsWith("{") && item.endsWith("}")) {
+              const entry: PendingVolume = {};
+              for (const field of item.slice(1, -1).split(",")) parseVolumeField(entry, field.trim());
+              pendingVolume = entry;
+              flushPendingVolume();
+            } else {
+              const entry: PendingVolume = {};
+              if (parseVolumeField(entry, item)) pendingVolume = entry;
+              else addShortVolume(current.volumes, item);
+            }
+          } else if (pendingVolume && resourceIndent !== null && indent > resourceIndent) {
+            if (volumeFieldIndent === null) volumeFieldIndent = indent;
+            if (indent === volumeFieldIndent) parseVolumeField(pendingVolume, clean);
+          }
           continue;
         } else if (section === "ports") {
           const listMatch = /^-\s*(.+)$/.exec(clean);
@@ -233,12 +312,11 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
         }
       }
 
-      if (indent <= sectionIndent) {
-        flushPendingPort();
-        section = null;
-        dependsOnChildIndent = null;
-        portItemIndent = null;
-      }
+      if (indent <= sectionIndent) resetSection();
+
+      // Only direct service properties, not nested deploy/labels/healthcheck fields.
+      if (propertyIndent === null) propertyIndent = indent;
+      if (indent !== propertyIndent) continue;
 
       const imageMatch = /^image\s*:\s*(.+)$/.exec(clean);
       if (imageMatch) {
@@ -263,6 +341,23 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
         continue;
       }
 
+      const resourceMatch = /^(volumes|networks)\s*:\s*(.*)$/.exec(clean);
+      if (resourceMatch) {
+        resetSection();
+        const kind = resourceMatch[1] as "volumes" | "networks";
+        const inline = /^\[(.*)\]$/.exec(resourceMatch[2]);
+        if (inline) {
+          for (const value of inline[1].split(",")) {
+            if (kind === "volumes") addShortVolume(current.volumes, value);
+            else addNamedResource(current.networks, value);
+          }
+        } else if (!resourceMatch[2]) {
+          section = kind;
+          sectionIndent = indent;
+        }
+        continue;
+      }
+
       if (/^ports\s*:/.test(clean)) {
         section = "ports";
         sectionIndent = indent;
@@ -276,7 +371,7 @@ export function parseDockerCompose(yamlText: string): ComposeService[] {
     }
   }
 
-  flushPendingPort();
+  resetSection();
   return services;
 }
 
@@ -335,9 +430,27 @@ export function convertComposeToWirepulse(
     meta: classifyService(svc),
   }));
 
-  const hasEdge = classified.some((c) => c.meta.group === "edge");
-  const hasApp = classified.some((c) => c.meta.group === "app");
-  const hasData = classified.some((c) => c.meta.group === "data");
+  // Group services with the same explicit network membership, without implying
+  // a dependency or assigning multi-network services to just one network.
+  const networkGroups = new Map<string, { id: string; label: string }>();
+  const groupsByService = new Map<string, string>();
+  for (const { svc, id, meta } of classified) {
+    if (svc.networks.length === 0) {
+      groupsByService.set(id, meta.group);
+      continue;
+    }
+    const names = [...svc.networks].sort();
+    const key = names.join(",");
+    let group = networkGroups.get(key);
+    if (!group) {
+      group = { id: `network_${networkGroups.size + 1}`, label: `${names.length === 1 ? "Network" : "Networks"}: ${names.join(", ")}` };
+      networkGroups.set(key, group);
+    }
+    groupsByService.set(id, group.id);
+  }
+  const hasEdge = classified.some((c) => groupsByService.get(c.id) === "edge");
+  const hasApp = classified.some((c) => groupsByService.get(c.id) === "app");
+  const hasData = classified.some((c) => groupsByService.get(c.id) === "data");
 
   const out: string[] = [
     `title: ${options.title || "Docker Compose Stack"}`,
@@ -351,6 +464,9 @@ export function convertComposeToWirepulse(
   if (hasEdge) out.push(`group edge "Edge & Observability" color=cyan`);
   if (hasApp) out.push(`group app "Services" color=violet`);
   if (hasData) out.push(`group data "Data & Messaging" color=emerald`);
+  for (const group of networkGroups.values()) {
+    out.push(`group ${group.id} "${escapeQuote(group.label)}" color=cyan`);
+  }
   out.push("");
 
   for (const { svc, id, meta } of classified) {
@@ -365,12 +481,20 @@ export function convertComposeToWirepulse(
       `sub="${escapeQuote(subParts[0])}"`,
       `icon=${meta.icon}`,
       `color=${meta.color}`,
-      `group=${meta.group}`,
+      `group=${groupsByService.get(id)}`,
     ];
+    const badges: string[] = [];
     if (svc.ports[0]) {
       const hostPort = extractHostPort(svc.ports[0]);
-      if (hostPort) parts.push(`badge=":${escapeQuote(hostPort)}"`);
+      if (hostPort) badges.push(`:${hostPort}`);
     }
+    if (svc.volumes.length > 0) {
+      const label = `vol:${svc.volumes[0]}${svc.volumes.length > 1 ? `+${svc.volumes.length - 1}` : ""}`;
+      const compact = [...badges, label].join(" | ");
+      badges.push(compact.length <= 28 ? label : `vol:${svc.volumes.length}`);
+      out.push(`# ${id} named volumes: ${svc.volumes.join(", ")}`);
+    }
+    if (badges.length > 0) parts.push(`badge="${escapeQuote(badges.join(" | "))}"`);
     if (meta.group === "edge" || meta.group === "app") {
       parts.push(`pulse=true`);
     }
